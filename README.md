@@ -1,4 +1,4 @@
-# Leakage-Controlled Split, Pseudo-Scan Groups and LCS Scorer for the CT-KIDNEY Dataset
+# Group-Disjoint Split, Pseudo-Scan Groups and LCS Scorer for the CT-KIDNEY Dataset
 
 This repository provides the evaluation resources used in the paper:
 
@@ -21,8 +21,10 @@ The release contains 12,446 two-dimensional CT images in four classes: Normal (5
 | File | Content |
 |---|---|
 | `split.csv` | One row for each of the 12,446 images: label, pseudo-scan group and partition. |
-| `scan_groups.json` | Pseudo-scan group of each of the 11,929 deduplicated images, with the construction settings. |
+| `scan_groups.json` | Class-aware pseudo-scan group of each of the 11,929 deduplicated images, with the construction settings. These are the groups used to form the split. |
+| `scan_groups_label_independent.json` | The same images grouped without the same-class condition (label-independent graph), in the same format. |
 | `lcs_scorer.py` | Computes the Leakage Contamination Score for any train/test split. Python standard library only. |
+| `build_label_independent_groups.py` | Rebuilds both groupings from the CT-KIDNEY images and writes `scan_groups_label_independent.json`. |
 
 ### `split.csv` columns
 
@@ -76,13 +78,37 @@ Expected output:
 train=8463 test=1583 LCS=0.00%
 ```
 
+This class-aware value of 0.00% holds by construction, because the split was formed from the same groups. It is an internal consistency check, not evidence that leakage is eliminated.
+
+Score the same split against the label-independent groups:
+
+```bash
+python lcs_scorer.py split.csv scan_groups_label_independent.json
+```
+
+Expected output:
+
+```
+train=8463 test=1583 LCS=3.41%
+```
+
 To audit your own split, call `compute_lcs(train_ids, test_ids, id_to_group)` from `lcs_scorer.py` with lists of `image_id` values and the mapping returned by `load_groups("scan_groups.json")`. In the paper, a random image-level split of the same data gives an LCS of 97.68%.
+
+### Rebuilding the groups from the images
+
+`build_label_independent_groups.py` recomputes the perceptual hashes from the downloaded CT-KIDNEY images. It first rebuilds the class-aware groups and checks that they match `scan_groups.json` exactly (1,433 groups); it stops if they do not. It then rebuilds the groups without the same-class condition, writes `scan_groups_label_independent.json` (1,421 groups) and prints the LCS of the released split under both groupings. It requires `numpy`, `scipy` and `pillow`.
+
+```bash
+python build_label_independent_groups.py <dataset_root> split.csv scan_groups.json
+```
+
+`<dataset_root>` is the folder that contains `Cyst/`, `Normal/`, `Stone/` and `Tumor/`.
 
 ## Limitations
 
 - Pseudo-scans are reconstructed from pixel content and approximate acquisition identity. They are not verified patient or scan identifiers.
-- LCS = 0 confirms that the reconstructed groups are separated. It does not establish patient-level independence.
-- The groups are class-aware. A label-independent grouping of the same split gives an LCS of 3.41% (see the paper).
+- LCS = 0 confirms that the reconstructed groups are separated. It does not establish patient-level or acquisition-level independence.
+- The groups are class-aware. A label-independent grouping of the same split gives an LCS of 3.41% (reproducible with `scan_groups_label_independent.json`).
 
 ## Citation
 
